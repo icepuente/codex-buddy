@@ -6,21 +6,77 @@ Inspired by [juppeee’s Claude Session Browser](https://github.com/juppeee/clau
 
 ![Codex Buddy showing a terminal, file, patch, test results and pace meters with sample data](docs/images/preview.gif)
 
-[Quick start](#quick-start) · [Display setup](docs/firmware.md) · [Usage and pace](#usage-and-pace) · [Build and test](#build-and-test) · [Credits](#credits) · [License](#license)
+[Downloads](#quick-start) · [Windows setup](#run-the-windows-app) · [Flash the display](#flash-the-display) · [Usage and pace](#usage-and-pace) · [Build and test](#build-and-test) · [Credits](#credits) · [License](#license)
 
 ## Quick start
 
-The desktop app works on its own. To try it from a checkout, use Windows, Python 3.12 and PowerShell. Run the commands from the repository root.
+**For desktop use, download just the Windows app.** The [latest release](https://github.com/icepuente/codex-buddy/releases/latest) includes everything you need to run Codex Buddy. You can also flash the optional display without Python, PlatformIO or a source checkout.
 
-```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe codex_buddy.py --demo
-```
+| Download | What to use it for |
+| --- | --- |
+| **[CodexBuddy.exe](https://github.com/icepuente/codex-buddy/releases/latest/download/CodexBuddy.exe)** | Standalone Windows x64 app |
+| [Factory firmware](https://github.com/icepuente/codex-buddy/releases/latest/download/CodexBuddy-C6-2.16-factory.bin) | First install on the Waveshare ESP32-C6-Touch-AMOLED-2.16, at `0x0` |
+| [App-only firmware](https://github.com/icepuente/codex-buddy/releases/latest/download/CodexBuddy-C6-2.16-app.bin) | Update a compatible Codex Buddy installation booting from `app0`, at `0x10000` |
 
-The demo uses sample sessions and limits. Close it and run `.\.venv\Scripts\pythonw.exe codex_buddy.py` to follow your local Codex sessions. If you have already built the standalone app, open `dist\CodexBuddy.exe` directly.
+[SHA-256 checksums](https://github.com/icepuente/codex-buddy/releases/latest/download/SHA256SUMS.txt) · [Third-party notices](https://github.com/icepuente/codex-buddy/releases/latest/download/CodexBuddy-notices.zip)
+
+### Run the Windows app
+
+1. Save `CodexBuddy.exe` in a folder you want to keep. The app is portable and unsigned, so Windows may show a publisher warning.
+2. To check the download, open PowerShell in that folder and run `Get-FileHash .\CodexBuddy.exe -Algorithm SHA256`. Compare the hash with the matching line in `SHA256SUMS.txt`. You can check a firmware file the same way by substituting its filename.
+3. Double-click `CodexBuddy.exe`. Start a session in Codex Desktop or the Codex CLI. The robot follows local activity, and the meters appear when Codex reports usage.
+
+To try sample sessions and usage, run `.\CodexBuddy.exe --demo` in PowerShell. To update the app, quit it from the system tray and replace the executable with the latest download.
 
 ![Windows dashboard with sample sessions and usage](docs/images/dashboard.png)
+
+### Flash the display
+
+Use the **Waveshare ESP32-C6-Touch-AMOLED-2.16 with 16 MiB flash**. The ESP32-S3 model is incompatible. Flashing replaces the installed firmware.
+
+1. Download **one** firmware file from the [table above](#quick-start). Choose **factory** for a first install. The **app-only** update requires a matching Codex Buddy bootloader and partition table with `app0` as the active slot.
+2. Download [Espressif’s standalone esptool for Windows x64 (ZIP)](https://github.com/espressif/esptool/releases/download/v5.7.0/esptool-v5.7.0-windows-amd64.zip) and select **Extract All**. Put the `.bin` file next to `esptool.exe` in the extracted `esptool-windows-amd64` folder.
+3. Quit Codex Buddy from the system tray and close any serial monitors. Connect the board with a USB data cable. In **Device Manager → Ports (COM & LPT)**, find the port that appears when you plug it in.
+4. Open the folder containing `esptool.exe` in File Explorer, type `powershell` in the address bar and press Enter. Replace `COM4` below with your port. Keep this PowerShell window open for all commands.
+
+```powershell
+$port = 'COM4'
+.\esptool.exe --chip esp32c6 --port $port flash-id
+```
+
+**Back up the board.** Continue only if the output identifies an ESP32-C6 with 16 MB of flash. Save and verify the original firmware before writing. Stop if any command fails. Keep the backup private because it may contain credentials.
+
+```powershell
+$backup = "c6-backup-$(Get-Date -Format yyyyMMdd-HHmmss).bin"
+if (Test-Path -LiteralPath $backup) { throw 'Backup already exists' }
+.\esptool.exe --chip esp32c6 --port $port read-flash 0 0x1000000 $backup
+if ($LASTEXITCODE -ne 0 -or (Get-Item $backup).Length -ne 16777216) { throw 'Incomplete backup' }
+.\esptool.exe --chip esp32c6 --port $port verify-flash 0 $backup
+if ($LASTEXITCODE -ne 0) { throw 'Backup verification failed' }
+(Get-FileHash $backup -Algorithm SHA256).Hash | Set-Content -Encoding ascii "$backup.sha256"
+```
+
+Keep the backup and its `.sha256` file together for [recovery](docs/firmware.md#restore-your-backup). **Run only one of the following commands.**
+
+**First install** writes the bootloader, partition table, boot selection and app.
+
+```powershell
+.\esptool.exe --chip esp32c6 --port $port write-flash 0x0 .\CodexBuddy-C6-2.16-factory.bin
+```
+
+**App-only update** writes just the application to a compatible board.
+
+```powershell
+.\esptool.exe --chip esp32c6 --port $port write-flash 0x10000 .\CodexBuddy-C6-2.16-app.bin
+```
+
+Wait for esptool to verify the write and restart the board. **Offline** is normal until the app sends its first update.
+
+### Connect a desk display
+
+1. Launch `CodexBuddy.exe`. Choose **Bluetooth** and click **Connect**. The app scans for the first matching Buddy. No Windows pairing is required. For a wired connection, select the board’s USB port instead and click **Connect**.
+2. Tap the display to switch between the robot and detailed usage. The device also shows usage briefly every five minutes.
+3. Press the side **KEY** button to rotate the screen in 90° steps. The default orientation puts the buttons on top. Power cycling restores the default.
 
 ### Desktop controls
 
@@ -30,14 +86,6 @@ The demo uses sample sessions and limits. Close it and run `.\.venv\Scripts\pyth
 - **Sessions** searches titles, project directories, IDs and models. Copy a session ID or double-click a row to launch `codex resume` in the original directory. Resume requires the CLI or the executable bundled with Codex Desktop.
 
 The focus filter checks the foreground executable. In supported terminal hosts it can also match console handles and active tab titles. A standalone “Codex” in the title counts as a match. Generic or identical titles, renamed tabs and remote shells can be ambiguous. Naming the active tab **Codex** can help. Use the packaged app or `pythonw.exe` for full console detection. Running from an attached `python.exe` shell limits terminal matching to explicit titles.
-
-### Connect a desk display
-
-Follow the [C6 build, backup and flashing guide](docs/firmware.md) first. This firmware targets the **16 MiB ESP32-C6 2.16″ model**. It uses its own display protocol and has no keyboard shortcuts.
-
-1. Choose **Bluetooth** and click **Connect**. The app scans for the first matching Buddy. No Windows pairing is required. For a wired connection, disconnect Bluetooth in the app, select the board’s USB port and reconnect.
-2. Tap the display to switch between the robot and detailed usage. The device also shows usage briefly every five minutes.
-3. Press the side **KEY** button to rotate the screen in 90° steps. The default orientation puts the buttons on top. Power cycling restores the default.
 
 ## Usage and pace
 
@@ -65,7 +113,15 @@ The pointer stops at 2× and the number continues above it. A missing reset time
 
 ## Build and test
 
-After the [quick start](#quick-start), close any running copy of the executable before rebuilding it. The packaging script produces an unsigned Windows executable in `dist\`. The repository tracks source and demo images. Local builds, credentials, session logs and device backups are excluded.
+To run from source, use Windows, Python 3.12 and PowerShell. Run these commands from the repository root.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe codex_buddy.py --demo
+```
+
+Close the demo and run `.\.venv\Scripts\pythonw.exe codex_buddy.py` to follow your local Codex sessions. Close any running copy of `dist\CodexBuddy.exe` before rebuilding it. The packaging script produces an unsigned Windows executable in `dist\`. The repository tracks source and demo images. Local builds, credentials, session logs and device backups are excluded.
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
