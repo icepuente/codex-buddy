@@ -6,7 +6,7 @@ Inspired by [juppeee’s Claude Session Browser](https://github.com/juppeee/clau
 
 ![Codex Buddy showing a terminal, file, patch, test results and pace meters with sample data](docs/images/preview.gif)
 
-[Quick start](#quick-start) · [Display setup](docs/firmware.md) · [Usage and pace](#usage-and-pace) · [Build and test](#build-and-test) · [Credits](#credits)
+[Quick start](#quick-start) · [Display setup](docs/firmware.md) · [Usage and pace](#usage-and-pace) · [Build and test](#build-and-test) · [Credits](#credits) · [License](#license)
 
 ## Quick start
 
@@ -143,3 +143,7 @@ Codex Buddy is an independent project. Its [terminal robot](buddy/art.py), [Code
 The [Session Browser’s MIT license](https://github.com/juppeee/claude-session-browser/blob/main/LICENSE) applies to that project’s code. Its [artwork note](https://github.com/juppeee/claude-session-browser#license) and [Clawdmeter’s licensing notice](https://github.com/juppeee/Clawdmeter/tree/csb-buddy-eigen#licensing-gray-area-warning) explain the separate status of the artwork and fonts.
 
 The [Windows app](requirements.txt) uses [Qt for Python](https://doc.qt.io/qtforpython-6/), [Bleak](https://github.com/hbldh/bleak) and [pySerial](https://github.com/pyserial/pyserial). The [firmware build](firmware/platformio.ini) uses [PlatformIO](https://platformio.org/), [pioarduino](https://github.com/pioarduino/platform-espressif32), [Arduino GFX](https://github.com/moononournation/Arduino_GFX), [SensorLib](https://github.com/lewisxhe/SensorLib), [XPowersLib](https://github.com/lewisxhe/XPowersLib) and [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino).
+
+## License
+
+Codex Buddy is released under the [MIT License](LICENSE). Third-party dependencies and the projects listed in [Credits](#credits) retain their own licenses and notices.
