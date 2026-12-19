@@ -6,7 +6,7 @@ Inspired by [juppeee’s Claude Session Browser](https://github.com/juppeee/clau
 
 ![Codex Buddy showing a terminal, file, patch, test results and pace meters with sample data](docs/images/preview.gif)
 
-[Downloads](#quick-start) · [Windows setup](#run-the-windows-app) · [Flash the display](#flash-the-display) · [Usage and pace](#usage-and-pace) · [Build and test](#build-and-test) · [Credits](#credits) · [License](#license)
+[Downloads](#quick-start) · [Windows setup](#run-the-windows-app) · [Flash the display](#flash-the-display) · [Print a case](#print-a-case) · [Usage and pace](#usage-and-pace) · [Build and test](#build-and-test) · [Credits](#credits) · [License](#license)
 
 ## Quick start
 
@@ -89,6 +89,12 @@ Wait for esptool to verify the write and restart the board. **Offline** is norma
 1. The board shows **Offline** until the first update. In the app, choose **Bluetooth** and click **Connect**. The app scans for the first matching Buddy. No Windows pairing is required. For a wired connection, select the board’s USB port instead and click **Connect**.
 2. Tap the display to switch between the robot and detailed usage. The device also shows usage briefly every five minutes.
 3. Press the side **KEY** button to rotate the screen in 90° steps. The default orientation puts the buttons on top. Power cycling restores the default.
+
+### Print a case
+
+For the **Waveshare ESP32-C6-Touch-AMOLED-2.16**, you can print [3DJupp’s Clawdmeter Case on MakerWorld](https://makerworld.com/en/models/3116911-clawdmeter-case-desk-buddy-for-claude-code?from=search#profileId-3515648). The [creator’s assembly guide](https://3djupp.de/instructions/clawdmeter-case-setup-guide/) shows how to fit the board and clip the back cover into place. Use the [Codex Buddy firmware](#flash-the-display) for the animations and usage meters shown here.
+
+To match Codex Buddy’s terminal robot, try a white shell with graphite accents. Use a mint paint marker to add a `>_` prompt below the screen and square brackets on either side. Keep the buttons and USB-C port clear.
 
 ### Desktop controls
 
@@ -204,7 +210,7 @@ The [Session Browser credits](https://github.com/juppeee/claude-session-browser#
 - **Icons and typography.** Clawdmeter used [Lucide](https://lucide.dev) Bluetooth and battery icons, [Tiempos Text](https://klim.co.nz/blog/tiempos-design-information/) from Klim Type Foundry and [Styrene B](https://vault.commercialtype.com/news/new_release_styrene_by_berton_hasebe) from Commercial Type. The fork also documents DejaVu Sans Mono for its monospaced text.
 - **Clawdmeter on macOS.** [Chris Davidson (@lorddavidson)](https://github.com/lorddavidson) ported the host daemon, LaunchAgent and flashing helper.
 - **Session Browser ports.** [@JayceTheGaymer](https://github.com/JayceTheGaymer/claude-session-browser) made a Linux port. The [Session Browser’s port list](https://github.com/juppeee/claude-session-browser#linux-and-macos) also credits [@ryanmaule](https://github.com/ryanmaule/claude-session-browser/tree/macos-ble-port), [@amcgready](https://github.com/amcgready/claude-session-browser) and [@wdonega](https://github.com/wdonega/claude-session-browser) for macOS ports.
-- **Enclosure.** The Session Browser links to [Juppi187’s printable Clawdmeter cases on MakerWorld](https://makerworld.com/de/@Juppi187).
+- **Enclosure.** [3DJupp (@Juppi187)](https://makerworld.com/en/@Juppi187) designed the [Clawdmeter Case – desk buddy for Claude Code](https://makerworld.com/en/models/3116911-clawdmeter-case-desk-buddy-for-claude-code?from=search#profileId-3515648). The [Codex-themed finish](#print-a-case) is a suggestion for personalizing the original print.
 
 ### What this repository includes
 
