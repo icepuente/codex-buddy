@@ -1,0 +1,29 @@
+# Local environments and IDE state
+.venv/
+.vscode/
+.idea/
+.env
+.env.*
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Compiled code, release packages and diagnostic logs
+firmware/.pio/
+build/
+dist/
+*.spec
+*.bin
+*.elf
+*.exe
+*.zip
+*.log
+
+# Full flash dumps, local sessions and credentials
+backups/
+.codex/
+*.jsonl
+auth.json
+*.pem
+*.key
