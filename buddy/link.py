@@ -7,6 +7,7 @@ import queue
 import struct
 import threading
 import time
+from contextlib import contextmanager
 
 from .art import FRAME_MS, FRAMES, STATES
 
@@ -14,13 +15,15 @@ SERVICE = "d7044110-3fc7-441b-9a5c-e2b3633ad517"
 WRITE = "d7044111" + SERVICE[8:]
 STATUS = "d7044112" + SERVICE[8:]
 WIRE = struct.Struct("<2s6B3I")
+LAYOUT_SUPPORTED = 4
+LARGE_METERS = 4
 
 
 def phase():
     return int(time.monotonic() * 1000 / FRAME_MS) % FRAMES
 
 
-def packet(snapshot, now, step):
+def packet(snapshot, now, step, large_meters=False):
     quota = snapshot.quota.current(now)
 
     def percent(w):
@@ -32,6 +35,8 @@ def packet(snapshot, now, step):
     local = time.localtime(now)
     clock = local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec
     flags = int(snapshot.demo) | (2 if quota.at and now - quota.at > 1800 else 0)
+    if large_meters:
+        flags |= LARGE_METERS
     return WIRE.pack(
         b"CB",
         1,
@@ -65,8 +70,25 @@ class Link(threading.Thread):
         super().__init__(daemon=True, name="buddy-link")
         self.target = ""
         self.snapshot = None
+        self.large_meters = False
         self.messages = queue.SimpleQueue()
         self.stopping = threading.Event()
+        self._paused = threading.Event()
+        self._transport = threading.Lock()
+
+    @contextmanager
+    def exclusive(self):
+        """Let the installer own USB while keeping the saved connection intact."""
+        self._paused.set()
+        try:
+            if not self._transport.acquire(timeout=25):
+                raise TimeoutError("Could not release the display. Disconnect it and retry.")
+            try:
+                yield
+            finally:
+                self._transport.release()
+        finally:
+            self._paused.clear()
 
     def run(self):
         asyncio.run(self.serve())
@@ -74,10 +96,15 @@ class Link(threading.Thread):
     async def serve(self):
         while not self.stopping.is_set():
             target = self.target
-            if not target or self.snapshot is None:
+            if not target or self.snapshot is None or self._paused.is_set():
+                await asyncio.sleep(0.2)
+                continue
+            if not self._transport.acquire(blocking=False):
                 await asyncio.sleep(0.2)
                 continue
             try:
+                if self._paused.is_set():
+                    continue
                 self.messages.put("Connecting…")
                 if target == "Bluetooth":
                     from bleak import BleakClient, BleakScanner
@@ -87,7 +114,7 @@ class Link(threading.Thread):
                     )
                     if device is None:
                         raise ConnectionError("Buddy not found")
-                    if self.target != target or self.stopping.is_set():
+                    if self.target != target or self.stopping.is_set() or self._paused.is_set():
                         continue
                     async with BleakClient(device, timeout=10) as client:
 
@@ -119,18 +146,27 @@ class Link(threading.Thread):
                         (str(e).splitlines() or ["Device unavailable"])[0][:80] + " · Retrying"
                     )
                 for _ in range(20):
-                    if target != self.target or self.stopping.is_set():
+                    if target != self.target or self.stopping.is_set() or self._paused.is_set():
                         break
                     await asyncio.sleep(0.2)
+            finally:
+                self._transport.release()
 
     async def stream(self, target, send):
         previous = None
         sent = 0
-        while self.target == target and not self.stopping.is_set():
+        # Probe each new connection with a frame accepted by firmware 1.0.
+        layouts = False
+        while self.target == target and not self.stopping.is_set() and not self._paused.is_set():
             current = self.snapshot
-            key = (current.state, current.demo, current.quota.short, current.quota.week)
+            expanded = layouts and self.large_meters
+            key = (current.state, current.demo, current.quota.short, current.quota.week, expanded)
             if key != previous or time.monotonic() - sent >= 10:
-                reply = await asyncio.wait_for(send(packet(current, time.time(), phase())), timeout=5)
-                self.messages.put(f"Connected · {describe(reply)}")
+                data = packet(current, time.time(), phase(), expanded)
+                reply = await asyncio.wait_for(send(data), timeout=5)
+                power = describe(reply)
+                layouts = bool(reply[3] & LAYOUT_SUPPORTED)
+                note = " · Update firmware for layouts" if self.large_meters and not layouts else ""
+                self.messages.put(f"Connected · {power}{note}")
                 sent, previous = time.monotonic(), key
             await asyncio.sleep(0.15)

@@ -1,5 +1,7 @@
 # Building and flashing the C6 display
 
+For a first install or an update from Windows, use [Flash firmware in Codex Buddy](../README.md#flash-the-display). The standalone app includes the factory image and USB flashing utility. The steps below cover source builds, diagnostics and manual recovery.
+
 This firmware targets the [Waveshare ESP32-C6-Touch-AMOLED-2.16](https://github.com/waveshareteam/ESP32-C6-Touch-AMOLED-2.16) with 16 MiB flash, a 480 × 480 CO5300 panel, CST92xx touch and AXP2101 power management. Check the exact model printed on the board. The similarly named ESP32-S3 board has a different pin layout.
 
 Run these examples from the repository root in PowerShell. Install [PlatformIO Core](https://docs.platformio.org/en/latest/core/installation/index.html) and check that `pio` is on your PATH. For backup and recovery the examples use [esptool 5](https://docs.espressif.com/projects/esptool/en/latest/esp32c6/esptool/basic-commands.html). The app's Python environment can run it with `.\.venv\Scripts\python.exe -m pip install esptool==5.2.0`.
@@ -52,7 +54,7 @@ pio run -d firmware -e waveshare_amoled_216_c6 -t upload --upload-port $port
 
 After boot the display shows **Offline** until the first update. In the [Windows app](../README.md#quick-start), select Bluetooth or your USB port and click **Connect**. Tap the display to see quota and pace details.
 
-For diagnostics, disconnect the live app first. These tests send sample data. The USB test checks initialization, all 17 animations and three quota layouts. It saves logical framebuffer captures under `build/screens/`.
+For diagnostics, disconnect the live app first. These tests send sample data. The USB test checks initialization, all 17 animations, both display layouts and three combinations of usage limits. It saves logical framebuffer captures under `build/screens/`.
 
 ```powershell
 .\.venv\Scripts\python.exe tools\check_device.py $port
@@ -62,6 +64,8 @@ For diagnostics, disconnect the live app first. These tests send sample data. Th
 ## Restore your backup
 
 This overwrites **all 16 MiB**. Use only a verified backup from the same board. In PowerShell, set `$python` and `$port` as above and set `$backup` to the path of the original full flash image.
+
+For a backup made by the Windows app, use **Flash firmware → Backups** to find the timestamped folder for your board. Choose its `backup.bin` and keep `backup.bin.sha256` alongside it. An incomplete `backup.partial` is unsuitable for recovery.
 
 ```powershell
 if ((Get-Item -LiteralPath $backup).Length -ne 16777216) { throw 'Expected a full 16 MiB backup' }

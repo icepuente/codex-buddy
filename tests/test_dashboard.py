@@ -9,6 +9,8 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from buddy.app import Dashboard, CSS
+from buddy.firmware import Device
+from buddy.installer import Installer
 from buddy.focus import is_codex, codex_title, same_console
 from buddy.monitor import Quota, Window, demo_snapshot
 
@@ -29,6 +31,29 @@ class Desktop(unittest.TestCase):
         self.window.shutdown()
         self.window.close()
         self.window.deleteLater()
+
+    def test_layout_changes_both_screens(self):
+        w = self.window
+        self.assertTrue(w.link.large_meters and w.stage.large_meters)
+        wide = w.short.width()
+        w.layout_choice.setCurrentIndex(1)
+        self.app.processEvents()
+        self.assertFalse(w.link.large_meters or w.stage.large_meters)
+        self.assertLess(w.short.width(), wide)
+        self.assertFalse(w.week.large_meters)
+
+    def test_installer_requires_board_confirmation(self):
+        with patch("buddy.firmware.devices", return_value=[]) as devices:
+            dialog = Installer(self.window)
+            self.assertFalse(dialog.start.isEnabled())
+            devices.return_value = [Device("COM7", "a"), Device("COM9", "b")]
+            dialog.refresh()
+            self.assertFalse(dialog.start.isEnabled())
+            dialog.confirm.setChecked(True)
+            self.assertTrue(dialog.start.isEnabled())
+            dialog.ports.setCurrentIndex(1)
+            self.assertFalse(dialog.start.isEnabled())
+            dialog.close()
 
     def test_codex_window_detection(self):
         self.assertTrue(

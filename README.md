@@ -10,29 +10,39 @@ Inspired by [juppeee’s Claude Session Browser](https://github.com/juppeee/clau
 
 ## Quick start
 
-**For desktop use, download just the Windows app.** The [latest release](https://github.com/icepuente/codex-buddy/releases/latest) includes everything you need to run Codex Buddy. You can also flash the optional display without Python, PlatformIO or a source checkout.
+**[Download Codex Buddy for Windows x64](https://github.com/icepuente/codex-buddy/releases/latest/download/CodexBuddy.exe)**. This one file includes the app, the C6 firmware and an offline USB installer. No separate downloads, terminal commands or build tools are needed.
 
 | Download | What to use it for |
 | --- | --- |
-| **[CodexBuddy.exe](https://github.com/icepuente/codex-buddy/releases/latest/download/CodexBuddy.exe)** | Standalone Windows x64 app |
-| [Factory firmware](https://github.com/icepuente/codex-buddy/releases/latest/download/CodexBuddy-C6-2.16-factory.bin) | First install on the Waveshare ESP32-C6-Touch-AMOLED-2.16, at `0x0` |
-| [App-only firmware](https://github.com/icepuente/codex-buddy/releases/latest/download/CodexBuddy-C6-2.16-app.bin) | Update a compatible Codex Buddy installation booting from `app0`, at `0x10000` |
+| [Latest release](https://github.com/icepuente/codex-buddy/releases/latest) | Release notes and all downloads |
+| [Factory firmware](https://github.com/icepuente/codex-buddy/releases/latest/download/CodexBuddy-C6-2.16-factory.bin) | Optional manual flash at `0x0`. Already included in the Windows app. |
+| [App-only firmware](https://github.com/icepuente/codex-buddy/releases/latest/download/CodexBuddy-C6-2.16-app.bin) | Optional manual update for a compatible board booting from `app0`, at `0x10000` |
 
 [SHA-256 checksums](https://github.com/icepuente/codex-buddy/releases/latest/download/SHA256SUMS.txt) · [Third-party notices](https://github.com/icepuente/codex-buddy/releases/latest/download/CodexBuddy-notices.zip)
 
 ### Run the Windows app
 
 1. Save `CodexBuddy.exe` in a folder you want to keep. The app is portable and unsigned, so Windows may show a publisher warning.
-2. To check the download, open PowerShell in that folder and run `Get-FileHash .\CodexBuddy.exe -Algorithm SHA256`. Compare the hash with the matching line in `SHA256SUMS.txt`. You can check a firmware file the same way by substituting its filename.
-3. Double-click `CodexBuddy.exe`. Start a session in Codex Desktop or the Codex CLI. The robot follows local activity, and the meters appear when Codex reports usage.
+2. Double-click `CodexBuddy.exe`. Start a session in Codex Desktop or the Codex CLI. The robot follows local activity, and the meters appear when Codex reports usage.
+3. Use the menu in **Usage** to switch between **Large meters** (default) and **Large buddy** (the original layout). Your choice is saved and applies to the dashboard and the connected display. The floating buddy stays 96 × 96 pixels.
 
-To try sample sessions and usage, run `.\CodexBuddy.exe --demo` in PowerShell. To update the app, quit it from the system tray and replace the executable with the latest download.
+To update the app, quit it from the system tray and replace the executable with the latest download. Boards running the first v1.0.0 build keep their original layout until you flash the revised firmware.
 
 ![Windows dashboard with sample sessions and usage](docs/images/dashboard.png)
 
 ### Flash the display
 
 Use the **Waveshare ESP32-C6-Touch-AMOLED-2.16 with 16 MiB flash**. The ESP32-S3 model is incompatible. Flashing replaces the installed firmware.
+
+1. Connect the display with a USB data cable. Close any other apps using its serial port. Bluetooth works for live updates after installation.
+2. In Codex Buddy, go to **Desk display → Flash firmware**. Select the board’s USB port. If it is missing, reconnect the cable and click **Refresh**.
+3. Check the exact model printed on the board. The app can check the chip and flash size, but it cannot identify the panel. Tick the confirmation box and click **Back up and install**.
+4. Leave the cable connected until you see **Firmware verified**. Click **Backups** to open the saved copy, then **Close**. The app resumes any previous connection automatically.
+
+The installer checks the bundled files, reads all 16 MiB of flash and verifies the backup before writing the factory image. It also checks the write. Backups and their SHA-256 files stay in `%LOCALAPPDATA%\Codex Buddy\Backups`. Keep them private because they may contain credentials. See [recovery](docs/firmware.md#restore-your-backup) if needed.
+
+<details>
+<summary>Optional manual flashing with esptool and PowerShell</summary>
 
 1. Download **one** firmware file from the [table above](#quick-start). Choose **factory** for a first install. The **app-only** update requires a matching Codex Buddy bootloader and partition table with `app0` as the active slot.
 2. Download [Espressif’s standalone esptool for Windows x64 (ZIP)](https://github.com/espressif/esptool/releases/download/v5.7.0/esptool-v5.7.0-windows-amd64.zip) and select **Extract All**. Put the `.bin` file next to `esptool.exe` in the extracted `esptool-windows-amd64` folder.
@@ -72,9 +82,11 @@ Keep the backup and its `.sha256` file together for [recovery](docs/firmware.md#
 
 Wait for esptool to verify the write and restart the board. **Offline** is normal until the app sends its first update.
 
+</details>
+
 ### Connect a desk display
 
-1. Launch `CodexBuddy.exe`. Choose **Bluetooth** and click **Connect**. The app scans for the first matching Buddy. No Windows pairing is required. For a wired connection, select the board’s USB port instead and click **Connect**.
+1. The board shows **Offline** until the first update. In the app, choose **Bluetooth** and click **Connect**. The app scans for the first matching Buddy. No Windows pairing is required. For a wired connection, select the board’s USB port instead and click **Connect**.
 2. Tap the display to switch between the robot and detailed usage. The device also shows usage briefly every five minutes.
 3. Press the side **KEY** button to rotate the screen in 90° steps. The default orientation puts the buttons on top. Power cycling restores the default.
 
@@ -112,6 +124,8 @@ The pointer stops at 2× and the number continues above it. A missing reset time
 - The display accepts Bluetooth writes without pairing. Keep one active Buddy in range. The [wire protocol](#protocol-v1) carries animation state, clock, flags, usage and reset intervals.
 
 ## Build and test
+
+The packaging script runs `python -m tools.prepare_installer` to cache the pinned factory image and [Espressif esptool 5.7.0](https://github.com/espressif/esptool/releases/tag/v5.7.0) under `build/installer`. Run that step separately to enable flashing from a source checkout. The build checks SHA-256 hashes, packages only those files and the tool’s license, then runs `CodexBuddy.exe --check-installer` without opening a serial port.
 
 To run from source, use Windows, Python 3.12 and PowerShell. Run these commands from the repository root.
 
@@ -163,12 +177,12 @@ The custom BLE service is `d7044110-3fc7-441b-9a5c-e2b3633ad517`. Replace the fi
 | 0–2 | ASCII CB, version 1 |
 | 3 | Animation index in `buddy/art.py` |
 | 4–5 | Five-hour and weekly percent used, 255 for missing |
-| 6 | Bit 0 marks a preview, bit 1 marks a report older than 30 minutes |
+| 6 | Bit 0 marks a preview, bit 1 marks a report older than 30 minutes, bit 2 selects Large meters |
 | 7 | Frame from 0 to 15 |
 | 8–11 | Local seconds since midnight |
 | 12–15, 16–19 | Seconds to each reset, 0 for an unknown time |
 
-Power reads return ASCII OK followed by the battery percentage (255 if unavailable) and a flag byte (bit 0 charging, bit 1 USB). USB serial uses 115200 baud and ASCII `CB:` followed by the packet as 40 hex digits and a newline. Acknowledgements use `OK:` followed by the two power bytes in hex. The serial diagnostics are `INFO`, `PAGE`, and `SNAP`.
+Power reads return ASCII OK followed by the battery percentage (255 if unavailable) and a flag byte (bit 0 charging, bit 1 USB, bit 2 supports layout switching). The app waits for the layout capability before sending the new flag. USB serial uses 115200 baud and ASCII `CB:` followed by the packet as 40 hex digits and a newline. Acknowledgements use `OK:` followed by the two power bytes in hex. The serial diagnostics are `INFO`, `PAGE`, and `SNAP`.
 
 ## Credits
 
@@ -203,3 +217,5 @@ The [Windows app](requirements.txt) uses [Qt for Python](https://doc.qt.io/qtfor
 ## License
 
 Codex Buddy is released under the [MIT License](LICENSE). Third-party dependencies and the projects listed in [Credits](#credits) retain their own licenses and notices.
+
+The installer launches Espressif’s unmodified [esptool 5.7.0 executable](https://github.com/espressif/esptool/releases/tag/v5.7.0) as a separate program. Its [source](https://github.com/espressif/esptool/tree/v5.7.0) and [GPL license](https://github.com/espressif/esptool/blob/v5.7.0/LICENSE) are available from Espressif.

@@ -9,6 +9,7 @@ namespace buddy {
 constexpr int N = 160;
 constexpr uint8_t MINT = 10, GOLD = 11, RED = 12, SKY = 14, GRAY = 4, WHITE = 6;
 constexpr uint32_t TIMEOUT_MS = 35000;
+constexpr uint8_t LARGE_METERS = 4;
 
 // Hundredths of the even burn rate. Negative means no usable time baseline.
 constexpr uint32_t duration[2] = {5*3600, 7*86400};
@@ -28,7 +29,7 @@ struct Sample {
 
     bool load(const uint8_t* p, size_t length, uint32_t now) {
         if (length != 20 || p[0] != 'C' || p[1] != 'B' || p[2] != 1 ||
-            p[3] >= art::COUNT || p[7] >= art::FRAMES || p[6] > 3) return false;
+            p[3] >= art::COUNT || p[7] >= art::FRAMES || p[6] > 7) return false;
         for (int i=4; i<6; i++) if (p[i] > 100 && p[i] != 255) return false;
         uint32_t times[3];
         memcpy(times, p+8, 12);   // ESP32-C6 is little endian.
@@ -81,11 +82,14 @@ struct Screen {
     void center(int y, const char* s, int color, int z = 1) {
         text((N-(int(strlen(s))*6-1)*z)/2, y, s, color, z);
     }
-    void robot(int index, int frame) {
+    void robot(int index, int frame, int slots) {
         const auto* raw = art::frames[index][frame];
+        int scale = slots ? 1 : 2;
+        int x = (N-art::SIZE*scale)/2;
+        int y = slots==1 ? 24 : 17;
         for (int i=0; i<art::SIZE*art::SIZE; ++i) {
             uint8_t color = i%2 ? raw[i/2] & 15 : raw[i/2] >> 4;
-            if (color) rect(32+2*(i%art::SIZE),17+2*(i/art::SIZE),2,2,color);
+            if (color) rect(x+scale*(i%art::SIZE),y+scale*(i/art::SIZE),scale,scale,color);
         }
     }
     void bar(int x, int y, int w, int h, unsigned pct, int color) {
@@ -93,7 +97,7 @@ struct Screen {
         rect(x,y,(w*pct+50)/100,h,color);
         for (int n=1;n<10;n++) rect(x+n*w/10,y,1,h,0);
     }
-    void paceMeter(int y, int rate, bool large) {
+    void paceMeter(int y, int rate, bool large, bool expanded) {
         if (rate<0) {
             center(y,"PACE UNAVAILABLE",GRAY);
             return;
@@ -109,26 +113,28 @@ struct Screen {
         int mid=large ? 92 : 79;
         int half=large ? 14 : 27;
         int tip=mid-half+((rate<200 ? rate : 200)*half+50)/100;
-        rect(mid-half,y+2,half*2+1,3,2);
-        rect(tip<mid ? tip : mid,y+2,abs(tip-mid),3,c);
+        int pad=expanded ? 1 : 2;
+        rect(mid-half,y+pad,half*2+1,7-2*pad,2);
+        rect(tip<mid ? tip : mid,y+pad,abs(tip-mid),7-2*pad,c);
         rect(mid,y,1,7,GRAY);
-        rect(tip-1,y+1,3,5,c);
+        rect(tip-1,y+pad-1,3,9-2*pad,c);
     }
-    void meter(int i, int y, unsigned pct, uint32_t remaining, bool large) {
+    void meter(int i, int y, unsigned pct, uint32_t remaining, bool detail, bool expanded) {
         int c = pct >= 100 ? RED : pct >= 90 ? GOLD : i ? SKY : MINT;
         char buf[32];
         snprintf(buf,sizeof(buf),"%u%%",pct);
-        if (!large) {
+        if (!detail && !expanded) {
             text(14,y,i ? "7D" : "5H",WHITE);
             bar(32,y+1,84,5,pct,c);
             text(146-6*strlen(buf),y,buf,c);
-            paceMeter(y+9,pace(i,pct,remaining),false);
+            paceMeter(y+9,pace(i,pct,remaining),false,false);
             return;
         }
-        text(14,y+3,i ? "WEEKLY" : "5 HOURS",WHITE);
+        text(14,y+(expanded ? 0 : 3),i ? "WEEKLY" : "5 HOURS",WHITE,expanded ? 2 : 1);
         text(146-12*strlen(buf),y,buf,c,2);
-        bar(14,y+17,132,8,pct,c);
-        paceMeter(y+29,pace(i,pct,remaining),true);
+        bar(14,y+17,132,expanded ? (detail ? 10 : 9) : 8,pct,c);
+        paceMeter(y+29,pace(i,pct,remaining),detail,expanded);
+        if (!detail) return;
         unsigned mins = remaining/60 + !!(remaining%60);
         if (!mins) strcpy(buf,"RESET UNKNOWN");
         else if (mins >= 1440)
@@ -162,15 +168,17 @@ struct Screen {
         if (live) for (int i=0;i<2;i++)
             if (s.pct[i] <= 100 && (!s.left[i] || s.left[i] > sec)) slots[n++]=i;
         bool big = live && detail && n;
+        bool expanded = n && (s.flags & LARGE_METERS);
         if (!big) {
-            for (int j=0; j<23; j++) {
-                int x=13+(j*47%134), y=28+(j*31%78);
+            for (int j=0; j<(expanded ? 13 : 23); j++) {
+                int x=13+(j*47%134), y=26+(j*31%(expanded ? 34 : 78));
                 rect(x,y,1,1,((j+step)%14 == 0) ? GRAY : 2);
             }
-            robot(state,step);
+            robot(state,step,expanded ? n : 0);
             int c = state==art::ID_ERROR ? RED : (state==art::ID_ASK || state==art::ID_LIMIT) ? GOLD : WHITE;
             const char* label = live ? art::labels[state] : "OFFLINE";
-            center(n==2 ? 110 : 112,label,c,n==2 || strlen(label)>11 ? 1 : 2);
+            int labelY = expanded ? (n==2 ? 65 : 75) : (n==2 ? 110 : 112);
+            center(labelY,label,c,n==2 || strlen(label)>11 ? 1 : 2);
             if (!live) center(137,"CONNECT USB OR BLE",GRAY);
             else if (!n) center(137,"AWAITING USAGE",GRAY);
         } else {
@@ -179,8 +187,9 @@ struct Screen {
         }
         for (int j=0;j<n;j++) {
             int i=slots[j];
-            int y = big ? (n==1 ? 56 : 29+55*j) : (n==1 ? 132 : 120+18*j);
-            meter(i,y,s.pct[i],s.left[i] ? s.left[i]-sec : 0,big);
+            int y = big ? (n==1 ? 56 : 29+55*j)
+                        : expanded ? (n==1 ? 98 : 76+40*j) : (n==1 ? 132 : 120+18*j);
+            meter(i,y,s.pct[i],s.left[i] ? s.left[i]-sec : 0,big || (expanded && n==1),expanded);
         }
     }
 };

@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 
 from .art import LABELS, FRAME_MS, STATES
 from .focus import codex_focused
+from .installer import Installer
 from .link import Link
 from .monitor import Monitor, Snapshot, codex_home, demo_snapshot
 from .widgets import (
@@ -72,6 +73,7 @@ QPushButton:hover, QComboBox:hover { background: #29394e; }
 QPushButton:disabled { color: #68778b; }
 QPushButton#primary { background: #69edc5; border-color: #69edc5; color: #101f21; font-weight: 600; }
 QPushButton#primary:hover { background: #90ffda; }
+QPushButton#primary:disabled { background:#23433f; color:#93b4b1; border-color:#23433f; }
 QComboBox { padding-right: 6px; }
 QLineEdit { background: #0f1723; selection-background-color: #28605e; }
 QLineEdit:focus { border-color: #55bca7; }
@@ -178,6 +180,7 @@ class Dashboard(QMainWindow):
         self.floating.dockRequested.connect(self.restore)
         self.tray = None
         self.float_action = None
+        self.installer = None
         self.build_ui()
         if not capture and QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = QSystemTrayIcon(self.windowIcon(), self)
@@ -239,7 +242,7 @@ class Dashboard(QMainWindow):
             )
         )
 
-        top = stack(gap=16, horizontal=True)
+        self.top = top = stack(gap=16, horizontal=True)
         left = stack(gap=9)
         self.stage = Stage()
         left.addWidget(self.stage, 1)
@@ -257,7 +260,14 @@ class Dashboard(QMainWindow):
         usage = panel()
         limits = stack(usage, 5, (20, 13, 20, 13))
         self.freshness = label("", 12, QUIET)
-        limits.addLayout(row(label("Usage", 18, WHITE, True), None, self.freshness))
+        self.layout_choice = QComboBox()
+        self.layout_choice.addItems(["Large meters", "Large buddy"])
+        self.layout_choice.setToolTip("Change the dashboard and desk display layout")
+        self.layout_choice.setAccessibleName("Display layout")
+        self.layout_choice.setCursor(Qt.PointingHandCursor)
+        if not self.capture and not self.settings.value("largeMeters", True, type=bool):
+            self.layout_choice.setCurrentIndex(1)
+        limits.addLayout(row(label("Usage", 18, WHITE, True), self.freshness, None, self.layout_choice))
         self.short = Meter("5-hour window", MINT, 5 * 3600)
         self.week = Meter("Weekly window", SKY, 7 * 86400)
         limits.addWidget(self.short, 1)
@@ -280,9 +290,13 @@ class Dashboard(QMainWindow):
         self.ports.refresh()
         self.ports.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.connectButton = button("Connect", self.connect_device, True)
-        conn.addLayout(row(self.ports, self.connectButton))
+        self.flash = button("Flash firmware", self.flash_firmware)
+        self.flash.setToolTip("Back up and install the bundled firmware over USB")
+        conn.addLayout(row(self.ports, self.flash, self.connectButton))
         rhs.addWidget(device)
         top.addLayout(rhs, 5)
+        self.change_layout()
+        self.layout_choice.currentIndexChanged.connect(self.change_layout)
         main.addLayout(top, 5)
 
         sessions = panel()
@@ -334,6 +348,33 @@ class Dashboard(QMainWindow):
         self.hint = label("Watching local Codex sessions", 12, QUIET)
         self.hint.setToolTip(str(self.home / "sessions"))
         main.addLayout(row(self.hint, None, label("Waveshare C6  /  2.16″ AMOLED", 12, QUIET)))
+
+    def change_layout(self):
+        expanded = self.layout_choice.currentIndex() == 0
+        self.top.setStretch(0, 3 if expanded else 4)
+        self.top.setStretch(1, 6 if expanded else 5)
+        self.stage.large_meters = self.link.large_meters = expanded
+        self.stage.update()
+        for meter in (self.short, self.week):
+            meter.large_meters = expanded
+            meter.setMinimumHeight(118 if expanded else 99)
+            meter.update()
+        if not self.capture:
+            self.settings.setValue("largeMeters", expanded)
+
+    def flash_firmware(self):
+        if self.installer:
+            return
+        self.installer = Installer(self)
+        if self.tray:
+            self.tray.contextMenu().setEnabled(False)
+        try:
+            self.installer.exec()
+        finally:
+            if self.tray:
+                self.tray.contextMenu().setEnabled(True)
+            self.installer.deleteLater()
+            self.installer = None
 
     def connect_device(self):
         target = "" if self.link.target else self.ports.currentData()
@@ -552,6 +593,8 @@ class Dashboard(QMainWindow):
     def shutdown(self):
         self.link.stopping.set()
         self.reader.requestInterruption()
+        if self.installer and self.installer.worker:
+            self.installer.worker.wait()
         if self.tray:
             self.tray.hide()
         if self.float_enabled and not self.capture:
@@ -569,7 +612,12 @@ def main():
     parser.add_argument("--connect", default="", metavar="COM4|Bluetooth")
     parser.add_argument("--float", action="store_true", help="Start directly in floating mode")
     parser.add_argument("--capture", type=Path, help="Save an offline sample dashboard and exit")
+    parser.add_argument("--check-installer", action="store_true", help="Verify bundled files offline")
     args = parser.parse_args()
+    if args.check_installer:
+        from .firmware import check_installer
+        check_installer()
+        return 0
     app = QApplication([sys.argv[0]])
     app.setApplicationName("Codex Buddy")
     app.setStyle("Fusion")

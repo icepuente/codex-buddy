@@ -103,7 +103,8 @@ class Stage(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setMinimumSize(310, 242)
+        self.setMinimumSize(250, 242)
+        self.large_meters = False
         self.state = "idle"
         self.preview = False
 
@@ -111,7 +112,8 @@ class Stage(QWidget):
         p = QPainter(self)
         w, h = self.width(), self.height()
         mid = w // 2
-        floor = h - 60
+        scale = max(3, min(4 if self.large_meters else 6, (h - 55) // 45))
+        floor = (h - 30 + 44 * scale) // 2 if self.large_meters else h - 60
         bg = QRadialGradient(mid, floor - 80, w * 0.6)
         for pos, color in ((0, "#153741"), (0.62, "#102133"), (1, "#0e1929")):
             bg.setColorAt(pos, QColor(color))
@@ -141,7 +143,6 @@ class Stage(QWidget):
         p.drawEllipse(QRect(mid - 70, floor - 10, 140, 17))
         p.setBrush(QColor("#152e3b"))
         p.drawEllipse(QRect(mid - 64, floor - 10, 128, 15))
-        scale = max(3, min(6, (floor + 5) // 45))
         side = scale * SIZE
         p.drawPixmap(
             QRect(mid - side // 2, floor - 44 * scale, side, side), sprite(self.state, phase())
@@ -203,6 +204,7 @@ class Meter(QWidget):
         self.caption, self.accent = caption, accent
         self.duration = duration
         self.setMinimumHeight(99)
+        self.large_meters = False
         self.data = None
         self.pace = None
 
@@ -223,7 +225,8 @@ class Meter(QWidget):
 
     def paint_pace(self, p, y):
         w = self.width()
-        p.setFont(font(13, True))
+        large = self.large_meters
+        p.setFont(font(16 if large else 13, True))
         if self.pace is None:
             p.setPen(QColor(QUIET))
             p.drawText(0, y + 5, "Pace unavailable")
@@ -245,15 +248,16 @@ class Meter(QWidget):
         )
         # 0× on the left, 1× at the central tick and 2× on the right.
         center = w // 2
-        half = center - 91
+        half = center - (105 if large else 91)
         tip = center + round(half * (min(rate, 200) - 100) / 100)
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#2a394e"))
-        p.drawRoundedRect(QRect(center - half, y - 2, 2 * half, 5), 2, 2)
-        p.fillRect(min(tip, center), y - 2, abs(tip - center), 5, QColor(accent))
-        p.fillRect(center - 1, y - 6, 2, 13, QColor(QUIET))
+        r = 4 if large else 2
+        p.drawRoundedRect(QRect(center - half, y - r, 2 * half, 2*r+1), r, r)
+        p.fillRect(min(tip, center), y - r, abs(tip - center), 2*r+1, QColor(accent))
+        p.fillRect(center - 1, y - r - 4, 2, 2*r+9, QColor(QUIET))
         p.setBrush(QColor(accent))
-        p.drawEllipse(QRect(tip - 4, y - 4, 9, 9))
+        p.drawEllipse(QRect(tip - r - 2, y - r - 2, 2*r+5, 2*r+5))
 
     def paintEvent(self, event):
         if not self.data:
@@ -262,28 +266,30 @@ class Meter(QWidget):
         v = self.data.used
         color = QColor(CORAL if v >= 100 else AMBER if v >= 90 else self.accent)
         w = self.width()
-        y = (self.height() - 96) // 2
-        p.setFont(font(15, True))
+        large = self.large_meters
+        y = (self.height() - (116 if large else 96)) // 2
+        p.setFont(font(18 if large else 15, True))
         p.setPen(QColor(WHITE))
-        p.drawText(0, y + 20, self.caption)
+        p.drawText(0, y + (25 if large else 20), self.caption)
         p.setPen(color)
-        p.setFont(font(23, True))
-        p.drawText(QRect(0, y - 4, w, 32), Qt.AlignRight | Qt.AlignVCenter, f"{v:g}%")
+        p.setFont(font(31 if large else 23, True))
+        p.drawText(QRect(0, y - 4, w, 40 if large else 32), Qt.AlignRight | Qt.AlignVCenter, f"{v:g}%")
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)
         for i in range(40):
             start, end = int(w * i / 40), int(w * (i + 1) / 40) - 2
-            rect = QRect(start, y + 32, end - start, 13)
+            rect = QRect(start, y + (38 if large else 32), end - start, 21 if large else 13)
             p.setBrush(QColor("#2a394e"))
             p.drawRoundedRect(rect, 2, 2)
             fill = max(0, min(1, v * 0.4 - i))
             if fill:
                 p.setBrush(color)
-                p.setClipRect(QRect(start, y + 32, round(rect.width() * fill), 13))
+                p.setClipRect(QRect(start, rect.y(), round(rect.width() * fill), rect.height()))
                 p.drawRoundedRect(rect, 2, 2)
                 p.setClipping(False)
-        self.paint_pace(p, y + 61)
+        self.paint_pace(p, y + (79 if large else 61))
         p.setPen(QColor(QUIET))
-        p.setFont(font(13))
-        p.drawText(0, y + 88, countdown(self.data.reset, self.now))
-        p.drawText(QRect(0, y + 71, w, 24), Qt.AlignRight | Qt.AlignVCenter, f"{100 - v:g}% left")
+        p.setFont(font(15 if large else 13))
+        bottom = y + (108 if large else 88)
+        p.drawText(0, bottom, countdown(self.data.reset, self.now))
+        p.drawText(QRect(0, bottom - 17, w, 24), Qt.AlignRight | Qt.AlignVCenter, f"{100 - v:g}% left")

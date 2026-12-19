@@ -21,7 +21,9 @@ volatile bool touchPending;
 bool detail, charging;
 int battery=-1;
 int rotation=3;  // 270 degrees, buttons on top
-uint8_t powerStatus[4]={'O','K',255,0};
+// Firmware 1.0 rejects unknown packet flags. Advertise the layout option first.
+constexpr uint8_t LAYOUT_SUPPORTED=4;
+uint8_t powerStatus[4]={'O','K',255,LAYOUT_SUPPORTED};
 NimBLECharacteristic* statusAttr;
 QueueHandle_t inbox;
 buddy::Sample sample;
@@ -111,7 +113,7 @@ void updatePower() {
         battery=pmu.isBatteryConnect() ? pmu.getBatteryPercent() : -1;
         charging=pmu.isCharging();
         powerStatus[2]=battery<0 || battery>100 ? 255 : battery;
-        powerStatus[3]=(charging ? 1 : 0) | (pmu.isVbusIn() ? 2 : 0);
+        powerStatus[3]=LAYOUT_SUPPORTED | (charging ? 1 : 0) | (pmu.isVbusIn() ? 2 : 0);
     }
     if (statusAttr) statusAttr->setValue(powerStatus,sizeof(powerStatus));
 }

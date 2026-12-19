@@ -9,7 +9,7 @@ from dataclasses import replace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from buddy.art import COLORS, STATES
-from buddy.link import SERVICE, STATUS, WRITE, describe, packet, usb_frame
+from buddy.link import LAYOUT_SUPPORTED, SERVICE, STATUS, WRITE, describe, packet, usb_frame
 from buddy.monitor import demo_snapshot, Quota, Window
 
 
@@ -38,6 +38,7 @@ def check_usb(port, directory):
             assert image.scaled(480, 480, Qt.IgnoreAspectRatio, Qt.FastTransformation).save(
                 str(directory / (name + ".png"))
             )
+            return data
 
         time.sleep(0.25)
         conn.reset_input_buffer()
@@ -63,10 +64,17 @@ def check_usb(port, directory):
         week = Window(25, int(now + 302400))
         for name, slots in (("5h", (short, None)), ("weekly", (None, week)), ("dual", (short, week))):
             snap = replace(demo_snapshot(now, "shell"), quota=Quota(*slots, now))
-            assert query(usb_frame(packet(snap, now, 0)).strip()).startswith(b"OK:")
+            assert query(usb_frame(packet(snap, now, 0, True)).strip()).startswith(b"OK:")
             time.sleep(0.2)
             capture(name)
         assert query(b"PAGE") == b"PAGE:0"
+        # With both limits active, the full-width top bar starts at (14,93).
+        for expanded in (False, True):
+            reply = query(usb_frame(packet(snap, now, 0, expanded)).strip())
+            assert reply.startswith(b"OK:") and bytes.fromhex(reply[3:].decode())[1] & LAYOUT_SUPPORTED
+            time.sleep(0.25)
+            data = capture("large-meters" if expanded else "large-buddy")
+            assert (data[93 * 160 + 15] == 10) == expanded
         print(query(b"INFO"))
 
 
